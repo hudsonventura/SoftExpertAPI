@@ -44,6 +44,7 @@ SoftExpertAPI.Configurations configs = new Configurations()
     pass = "senha",
     domain = "SE Suite",
     token = "SEU_TOKEN",
+    timeout = 30000, //opcional: Para chamadas REST e SOAP
     downloader = minhaImplementacaoIFileDownload, // opcional: anexos em diretório controlado
     proxy = new ProxySettings // Opcional: omita ou deixe url vazio para não usar proxy
     {

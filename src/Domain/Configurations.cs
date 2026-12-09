@@ -29,4 +29,10 @@ public class Configurations
     /// </summary>
     public ProxySettings proxy { get; set; }
 
+
+    /// <summary>
+    /// Timeout para chamadas HTTP (SOAP, REST e autenticação).
+    /// </summary>
+    public int timeout { get; set; } = 30000;
+
 }

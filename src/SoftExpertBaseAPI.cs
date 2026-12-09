@@ -22,7 +22,7 @@ public abstract class SoftExpertBaseAPI
     private readonly HttpMessageHandler _httpHandler;
 
     protected IFileDownload _downloader = null;
-
+    protected Configurations _configs = null;
     private readonly int _retryCount;
 
 
@@ -45,6 +45,7 @@ public abstract class SoftExpertBaseAPI
         _httpHandler = SoftExpertHttpHandlerFactory.Create(configs);
 
         _restClient = new HttpClient(_httpHandler, disposeHandler: false);
+        _restClient.Timeout = TimeSpan.FromMilliseconds(configs.timeout);
         var uri = new Uri(configs.baseUrl);
         _restClient.BaseAddress = uri;
         _restClient.DefaultRequestHeaders.Add("Host", uri.Host);
@@ -379,6 +380,7 @@ public abstract class SoftExpertBaseAPI
             validation.Headers.Add("Authorization", jwt_token);
             using (HttpClient client = new HttpClient(_httpHandler, disposeHandler: false))
             {
+                client.Timeout = TimeSpan.FromMilliseconds(_configs.timeout);
                 client.BaseAddress = new Uri(_restClient.BaseAddress.ToString());
                 HttpResponseMessage response = client.SendAsync(validation).Result;
                 if (response.IsSuccessStatusCode)
@@ -434,6 +436,7 @@ public abstract class SoftExpertBaseAPI
 
         using (HttpClient client = new HttpClient(_httpHandler, disposeHandler: false))
         {
+            client.Timeout = TimeSpan.FromMilliseconds(_configs.timeout);
             client.BaseAddress = new Uri(_restClient.BaseAddress.ToString());
             HttpResponseMessage response = client.SendAsync(request).Result;
             if (!response.IsSuccessStatusCode)
