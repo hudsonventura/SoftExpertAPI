@@ -43,7 +43,7 @@ public abstract class SoftExpertBaseAPI
     public SoftExpertBaseAPI(Configurations configs)
     {
         _httpHandler = SoftExpertHttpHandlerFactory.Create(configs);
-
+        _configs = configs;
         _restClient = new HttpClient(_httpHandler, disposeHandler: false);
         _restClient.Timeout = TimeSpan.FromMilliseconds(configs.timeout);
         var uri = new Uri(configs.baseUrl);
@@ -483,7 +483,9 @@ public abstract class SoftExpertBaseAPI
             }
             else
             {
-                throw new Exception("Nenhum cookie encontrado na resposta");
+                var error = new SoftExpertException("Nenhum cookie encontrado na resposta");
+                error.setResponseReceived(response.Content.ReadAsStringAsync().Result);
+                throw error;
             }
         }
 
