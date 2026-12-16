@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Text.Json;
 
 namespace SoftExpertAPI;
 
@@ -22,8 +23,20 @@ public class SoftExpertException : Exception
         RequestSent = xml;
     }
 
+    internal void setRequestSent<T>(T obj)
+    {
+        string json = JsonSerializer.Serialize(obj);
+        RequestSent = json;
+    }
+
     internal void setResponseReceived(string xml)
     {
         ResponseReceived = xml;
+    }
+
+    internal void setResponseReceived<T>(T obj)
+    {
+        string json = JsonSerializer.Serialize(obj);
+        ResponseReceived = json;
     }
 }

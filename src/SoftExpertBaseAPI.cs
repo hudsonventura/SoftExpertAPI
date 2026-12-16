@@ -447,7 +447,10 @@ public abstract class SoftExpertBaseAPI
             // Verifique o status da resposta
             if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
             {
-                throw new Exception($"Houve um erro ao obter o token de acesso no momento de realizar login com o usuário externo. StatusCode: {response.StatusCode}");
+                var error = new SoftExpertException("Houve um erro ao obter o token de acesso no momento de realizar login com o usuário externo. StatusCode: {response.StatusCode}");
+                error.setRequestSent<HttpRequestMessage>(request);
+                error.setResponseReceived<HttpResponseMessage>(response);
+                throw error;
             }
 
             // Obtenha os cookies da resposta
@@ -484,7 +487,8 @@ public abstract class SoftExpertBaseAPI
             else
             {
                 var error = new SoftExpertException("Nenhum cookie encontrado na resposta");
-                error.setResponseReceived(response.Content.ReadAsStringAsync().Result);
+                error.setRequestSent<HttpRequestMessage>(request);
+                error.setResponseReceived<HttpResponseMessage>(response);
                 throw error;
             }
         }
