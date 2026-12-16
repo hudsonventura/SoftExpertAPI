@@ -1279,6 +1279,10 @@ public class SoftExpertWorkflowApi : SoftExpertBaseAPI
 
             return;
         }
+        catch (SoftExpertException errorWF)
+        {
+            throw;
+        }
         catch (System.Exception errorWF)
         {
             throw;
