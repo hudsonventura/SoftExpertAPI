@@ -401,20 +401,18 @@ public abstract class SoftExpertBaseAPI
         }
 
 
-        HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, "/softexpert/selogin");
-        var headers = new Dictionary<string, string>
+        const int tokenLoginMaxAttempts = 3;
+        const int tokenLoginRetryDelayMs = 3000;
+
+        var loginHeaders = new Dictionary<string, string>
         {
             { "Accept", "*/*" },
             { "Accept-Language", "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7" },
             { "Connection", "keep-alive" },
             { "Content-Type", "application/x-www-form-urlencoded; charset=UTF-8" },
             { "Origin", _restClient.BaseAddress.ToString() },
-            { "Referer", $"{_restClient.BaseAddress.ToString()}/softexpert/external-login" }
+            { "Referer", $"{_restClient.BaseAddress.ToString()}softexpert/external-login" }
         };
-        foreach (var header in headers)
-        {
-            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        }
 
         string jsonBody = JsonSerializer.Serialize(new
         {
@@ -431,68 +429,87 @@ public abstract class SoftExpertBaseAPI
             }
         }, SoftExpertJsonOptions.Default);
         string urlEncodedBody = $"json={HttpUtility.UrlEncode(jsonBody)}";
-        request.Content = new StringContent(urlEncodedBody, Encoding.UTF8, "application/x-www-form-urlencoded");
-
 
         using (HttpClient client = new HttpClient(_httpHandler, disposeHandler: false))
         {
             client.Timeout = TimeSpan.FromMilliseconds(_configs.timeout);
             client.BaseAddress = new Uri(_restClient.BaseAddress.ToString());
-            HttpResponseMessage response = client.SendAsync(request).Result;
-            if (!response.IsSuccessStatusCode)
+
+            HttpResponseMessage response = null;
+            try
             {
-                Console.WriteLine();
-            }
-
-            // Verifique o status da resposta
-            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-            {
-                var error = new SoftExpertException("Houve um erro ao obter o token de acesso no momento de realizar login com o usuário externo. StatusCode: {response.StatusCode}");
-                error.setRequestSent<HttpRequestMessage>(request);
-                error.setResponseReceived<HttpResponseMessage>(response);
-                throw error;
-            }
-
-            // Obtenha os cookies da resposta
-            IEnumerable<string> cookies;
-            if (response.Headers.TryGetValues("Set-Cookie", out cookies))
-            {
-                var plLine = cookies.FirstOrDefault(part => part.Trim().StartsWith("se-authentication-token=") || part.Trim().StartsWith("pl="));
-                var ktLine = cookies.FirstOrDefault(part => part.Trim().StartsWith("kt="));
-
-                var authToken = plLine.Split(';')
-                                        .FirstOrDefault()
-                                        .Split('=').Last();
-                var jwt = ktLine.Split(';')
-                                        .FirstOrDefault()
-                                        .Split('=').Last();
-
-                //var authExpireStr = plLine.Split(';')[2].Split(",")[1].Trim();
-                //DateTime teste = DateTime.ParseExact(authExpireStr, "dd-MMM-yyyy HH:mm:ss 'GMT'", System.Globalization.CultureInfo.InvariantCulture);
-                DateTime authExpire = DateTime.Now.AddMinutes(60);
-                Console.WriteLine($"Renewal token process has finished. Now: {DateTime.Now}, Token expires: {authExpire}");
-
-                if (authToken != null)
+                for (int attempt = 0; attempt < tokenLoginMaxAttempts; attempt++)
                 {
-                    se_authentication_token = authToken;
-                    token_expires = authExpire;
-                    jwt_token = jwt;
-                    return se_authentication_token;
-                }
-                else
-                {
-                    throw new Exception("se-authentication-token não encontrado nos cookies");
+                    if (attempt > 0)
+                    {
+                        Thread.Sleep(tokenLoginRetryDelayMs);
+                    }
+
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "/softexpert/selogin");
+                    foreach (var header in loginHeaders)
+                    {
+                        request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                    }
+                    request.Content = new StringContent(urlEncodedBody, Encoding.UTF8, "application/x-www-form-urlencoded");
+
+                    response?.Dispose();
+                    response = client.SendAsync(request).Result;
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        Console.WriteLine();
+                    }
+
+                    if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                    {
+                        var forbiddenError = new SoftExpertException("Houve um erro ao obter o token de acesso no momento de realizar login com o usuário externo. StatusCode: {response.StatusCode}");
+                        forbiddenError.setRequestSent<HttpRequestMessage>(request);
+                        forbiddenError.setResponseReceived<HttpResponseMessage>(response);
+                        throw forbiddenError;
+                    }
+
+                    IEnumerable<string> cookies;
+                    if (response.Headers.TryGetValues("Set-Cookie", out cookies))
+                    {
+                        var plLine = cookies.FirstOrDefault(part => part.Trim().StartsWith("se-authentication-token=") || part.Trim().StartsWith("pl="));
+                        var ktLine = cookies.FirstOrDefault(part => part.Trim().StartsWith("kt="));
+
+                        var authToken = plLine.Split(';')
+                                                .FirstOrDefault()
+                                                .Split('=').Last();
+                        var jwt = ktLine.Split(';')
+                                                .FirstOrDefault()
+                                                .Split('=').Last();
+
+                        DateTime authExpire = DateTime.Now.AddMinutes(60);
+                        Console.WriteLine($"Renewal token process has finished. Now: {DateTime.Now}, Token expires: {authExpire}");
+
+                        if (authToken != null)
+                        {
+                            se_authentication_token = authToken;
+                            token_expires = authExpire;
+                            jwt_token = jwt;
+                            return se_authentication_token;
+                        }
+
+                        throw new Exception("se-authentication-token não encontrado nos cookies");
+                    }
+
+                    if (attempt == tokenLoginMaxAttempts - 1)
+                    {
+                        var error = new SoftExpertException("Nenhum cookie encontrado na resposta");
+                        error.setRequestSent<HttpRequestMessage>(request);
+                        error.setResponseReceived<HttpResponseMessage>(response);
+                        throw error;
+                    }
                 }
             }
-            else
+            finally
             {
-                var error = new SoftExpertException("Nenhum cookie encontrado na resposta");
-                error.setRequestSent<HttpRequestMessage>(request);
-                error.setResponseReceived<HttpResponseMessage>(response);
-                throw error;
+                response?.Dispose();
             }
         }
 
+        throw new InvalidOperationException("Unreachable token login path.");
     }
     
     protected string SanitizeString(string input)
