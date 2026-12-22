@@ -499,6 +499,7 @@ public abstract class SoftExpertBaseAPI
                         var error = new SoftExpertException("Nenhum cookie encontrado na resposta");
                         error.setRequestSent<HttpRequestMessage>(request);
                         error.setResponseReceived<HttpResponseMessage>(response);
+                        error.setResponseReceived<string>(response.Content.ReadAsStringAsync().Result);
                         throw error;
                     }
                 }
