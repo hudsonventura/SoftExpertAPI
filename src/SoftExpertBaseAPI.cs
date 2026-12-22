@@ -411,7 +411,7 @@ public abstract class SoftExpertBaseAPI
             { "Connection", "keep-alive" },
             { "Content-Type", "application/x-www-form-urlencoded; charset=UTF-8" },
             { "Origin", _restClient.BaseAddress.ToString() },
-            { "Referer", $"{_restClient.BaseAddress.ToString()}softexpert/external-login" }
+            { "Referer", $"{_restClient.BaseAddress.ToString()}softexpert/login" }
         };
 
         string jsonBody = JsonSerializer.Serialize(new
@@ -480,8 +480,9 @@ public abstract class SoftExpertBaseAPI
                                                 .FirstOrDefault()
                                                 .Split('=').Last();
 
-                        DateTime authExpire = DateTime.Now.AddMinutes(60);
-                        Console.WriteLine($"Renewal token process has finished. Now: {DateTime.Now}, Token expires: {authExpire}");
+                        DateTime? jwtExpire = SoftExpertJwtExpiration.TryGetExpirationLocal(jwt);
+                        DateTime authExpire = jwtExpire ?? DateTime.Now.AddMinutes(60);
+                        Console.WriteLine($"Renewal token process has finished. Now: {DateTime.Now}, Token expires: {authExpire}, JwtExpFromPayload: {jwtExpire.HasValue}");
 
                         if (authToken != null)
                         {
