@@ -364,36 +364,66 @@ public abstract class SoftExpertBaseAPI
 
     protected string se_authentication_token { get; private set; } = null;
     public string jwt_token { get; private set; } = null;
-    public DateTime token_expires { get; private set; } = DateTime.MinValue;
 
 
-
-    protected string GetToken()
+    public string test_token_method1()
     {
+        if (se_authentication_token == null || jwt_token == null)
+            return string.Empty;
+        
+        HttpRequestMessage validation = new HttpRequestMessage(HttpMethod.Get, "/katana/chartengine/configuration");
+        validation.Headers.Add("Authorization", jwt_token);
 
-        //primeiro valida o token sobre o tempo de expiração
-        if (se_authentication_token != null && DateTime.Now < token_expires.AddMinutes(-5))
+        using (HttpClient client = new HttpClient(_httpHandler, disposeHandler: false))
         {
+            client.Timeout = TimeSpan.FromMilliseconds(_configs.timeout);
+            client.BaseAddress = new Uri(_restClient.BaseAddress.ToString());
 
-            //Realiza uma validação do token no backend do SE. Se não for válido, entao gera um novo token
-            HttpRequestMessage validation = new HttpRequestMessage(HttpMethod.Get, "/katana/chartengine/configuration");
-            validation.Headers.Add("Authorization", jwt_token);
-            using (HttpClient client = new HttpClient(_httpHandler, disposeHandler: false))
-            {
-                client.Timeout = TimeSpan.FromMilliseconds(_configs.timeout);
-                client.BaseAddress = new Uri(_restClient.BaseAddress.ToString());
-                HttpResponseMessage response = client.SendAsync(validation).Result;
-                if (response.IsSuccessStatusCode)
-                {
-                    return se_authentication_token; //o token atual ainda é valido em tempo de expiração e no backend do SE
-                }
-            }
-            /* Essa parte foi construída para casos do SE cair e o token ainda estar válido por tempo de expiração nesta API, mas não no backend do SE
-             */
-
+            HttpResponseMessage response = client.SendAsync(validation).Result;
+            if (response.IsSuccessStatusCode)
+                return se_authentication_token;
         }
+        return string.Empty;
+    }
 
-        Console.WriteLine($"Renewal token process has started. Now: {DateTime.Now}, Token expires: {token_expires}");
+    public string test_token_method2()
+    {
+        if (se_authentication_token == null)
+            return string.Empty;
+        
+        HttpRequestMessage validation = new HttpRequestMessage(HttpMethod.Get, "/se/v16780/workflow/wf_gen_instance/wf_gen_instance_executor_action.php");
+        validation.Headers.Add("Cookie", $"se-authentication-token={se_authentication_token}");
+
+        using (HttpClient client = new HttpClient(_httpHandler, disposeHandler: false))
+        {
+            client.Timeout = TimeSpan.FromMilliseconds(_configs.timeout);
+            client.BaseAddress = new Uri(_restClient.BaseAddress.ToString());
+
+            HttpResponseMessage response = client.SendAsync(validation).Result;
+            if (!response.IsSuccessStatusCode)
+                return string.Empty;
+
+            string responseBody = response.Content.ReadAsStringAsync().Result;
+            if (responseBody.Length > 350 && responseBody.Contains("html-error")) //tela de erro do SE
+                return string.Empty;
+
+            return se_authentication_token; //o token atual ainda é valido em tempo de expiração e no backend do SE
+        }
+    }
+
+    public string GetToken()
+    {
+        //testa o token. Se válido, então retorna o token, senao, gera um novo token
+        string token = test_token_method1();
+        if (token != string.Empty)
+            return token;
+
+        token = test_token_method2();
+        if (token != string.Empty)
+            return token;
+        
+
+        //Console.WriteLine($"Renewal token process has started. Now: {DateTime.Now}");
 
         if (_login == null || _pass == null || _domain == null)
         {
@@ -411,7 +441,7 @@ public abstract class SoftExpertBaseAPI
             { "Connection", "keep-alive" },
             { "Content-Type", "application/x-www-form-urlencoded; charset=UTF-8" },
             { "Origin", _restClient.BaseAddress.ToString() },
-            { "Referer", $"{_restClient.BaseAddress.ToString()}softexpert/login" }
+            { "Referer", $"{_restClient.BaseAddress.ToString()}softexpert/selogin" }
         };
 
         string jsonBody = JsonSerializer.Serialize(new
@@ -424,7 +454,7 @@ public abstract class SoftExpertBaseAPI
                 accessType = "DESKTOP",
                 login = _login,
                 password = _pass,
-                externalUser = false,
+                //externalUser = false,
                 logout = false
             }
         }, SoftExpertJsonOptions.Default);
@@ -481,13 +511,11 @@ public abstract class SoftExpertBaseAPI
                                                 .Split('=').Last();
 
                         DateTime? jwtExpire = SoftExpertJwtExpiration.TryGetExpirationLocal(jwt);
-                        DateTime authExpire = jwtExpire ?? DateTime.Now.AddMinutes(60);
-                        Console.WriteLine($"Renewal token process has finished. Now: {DateTime.Now}, Token expires: {authExpire}, JwtExpFromPayload: {jwtExpire.HasValue}");
+                        Console.WriteLine($"Renewal token process has finished. Now: {DateTime.Now}, JwtExpFromPayload: {jwtExpire.HasValue}");
 
                         if (authToken != null)
                         {
                             se_authentication_token = authToken;
-                            token_expires = authExpire;
                             jwt_token = jwt;
                             return se_authentication_token;
                         }
